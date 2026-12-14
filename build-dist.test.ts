@@ -9,7 +9,7 @@ import packageJson from "./package.json" with { type: "json" };
 const root = import.meta.dirname;
 const dist = NodePath.join(root, "dist");
 
-it("holds dist/ in sync with lib/ and schema/; run `node build-dist.ts` after a change", () => {
+it("holds dist/ in sync with lib/ and schema/; run `npm run dist` after a change", () => {
   const onDisk = new Map(
     NodeFS.readdirSync(dist, { encoding: "utf8", recursive: true })
       .filter((file) => NodeFS.statSync(NodePath.join(dist, file)).isFile())
@@ -29,5 +29,11 @@ it("points each export's types at lib/ and its runtime at the matching dist/ fil
       subpath,
       `./dist/${target.types.slice(2).replace(/\.ts$/, ".js")}`,
     ]);
+  }
+});
+
+it("ships prebuilt files without triggering npm's Git dependency build step", () => {
+  for (const script of ["build", "prepare", "prepack", "preinstall", "install", "postinstall"]) {
+    expect(packageJson.scripts).not.toHaveProperty(script);
   }
 });
