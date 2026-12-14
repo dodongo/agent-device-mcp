@@ -78,11 +78,13 @@
   },
   "scripts": {
     "build": "node build-dist.ts",
+    "generate": "graphqlgen",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
+    "@effect/graphql-generator": "4.1.7",
     "@effect/platform-node": "4.1.7",
     "@effect/vitest": "4.1.7",
     "@types/node": "26.6.11",
