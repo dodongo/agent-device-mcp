@@ -1,0 +1,112 @@
+{
+  "name": "@dotfiles/device",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./DeviceServer": {
+      "types": "./lib/DeviceServer.ts",
+      "default": "./dist/lib/DeviceServer.js"
+    },
+    "./deviceEndpoint": {
+      "types": "./lib/deviceEndpoint.ts",
+      "default": "./dist/lib/deviceEndpoint.js"
+    },
+    "./localSshDeviceHost": {
+      "types": "./lib/localSshDeviceHost.ts",
+      "default": "./dist/lib/localSshDeviceHost.js"
+    },
+    "./AgentDeviceShim": {
+      "types": "./lib/AgentDeviceShim.ts",
+      "default": "./dist/lib/AgentDeviceShim.js"
+    },
+    "./AgentDeviceTarget": {
+      "types": "./lib/AgentDeviceTarget.ts",
+      "default": "./dist/lib/AgentDeviceTarget.js"
+    },
+    "./DeviceCaller": {
+      "types": "./lib/DeviceCaller.ts",
+      "default": "./dist/lib/DeviceCaller.js"
+    },
+    "./DeviceEnvironment": {
+      "types": "./lib/DeviceEnvironment.ts",
+      "default": "./dist/lib/DeviceEnvironment.js"
+    },
+    "./DeviceHost": {
+      "types": "./lib/DeviceHost.ts",
+      "default": "./dist/lib/DeviceHost.js"
+    },
+    "./DeviceService": {
+      "types": "./lib/DeviceService.ts",
+      "default": "./dist/lib/DeviceService.js"
+    },
+    "./handlers": {
+      "types": "./lib/handlers.ts",
+      "default": "./dist/lib/handlers.js"
+    },
+    "./tools": {
+      "types": "./lib/tools.ts",
+      "default": "./dist/lib/tools.js"
+    },
+    "./schemas": {
+      "types": "./lib/schemas.ts",
+      "default": "./dist/lib/schemas.js"
+    },
+    "./DeviceConfigureTool": {
+      "types": "./lib/DeviceConfigureTool.ts",
+      "default": "./dist/lib/DeviceConfigureTool.js"
+    },
+    "./DeviceSecrets": {
+      "types": "./lib/DeviceSecrets.ts",
+      "default": "./dist/lib/DeviceSecrets.js"
+    },
+    "./internal/Net": {
+      "types": "./lib/internal/Net.ts",
+      "default": "./dist/lib/internal/Net.js"
+    },
+    "./internal/processRunner": {
+      "types": "./lib/internal/processRunner.ts",
+      "default": "./dist/lib/internal/processRunner.js"
+    },
+    "./internal/HostProcess": {
+      "types": "./lib/internal/HostProcess.ts",
+      "default": "./dist/lib/internal/HostProcess.js"
+    },
+    "./deviceToolVersions.json": "./lib/deviceToolVersions.json",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node build-dist.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.1.7",
+    "@effect/vitest": "4.1.7",
+    "@types/node": "26.6.11",
+    "effect": "4.1.7",
+    "memfs": "4.80.1",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  },
+  "peerDependencies": {
+    "@effect/platform-node": "^4.1.5",
+    "effect": "^4.1.5"
+  },
+  "repository": "github:dodongo/agent-device-mcp",
+  "bin": {
+    "device-mcp": "dist/lib/deviceMcp.js"
+  },
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "files": [
+    "dist",
+    "lib",
+    "schema",
+    "!**/*.test.ts",
+    "!**/*.test-support.ts"
+  ]
+}
