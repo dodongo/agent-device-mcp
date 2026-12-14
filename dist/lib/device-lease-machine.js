@@ -38,4 +38,4 @@ export const deviceLeaseTransitions = {
     finished: (_ctx, _state)                  => CLOSED,
   },
   closed: {},
-}                                                                                                                                                                                                    ;
+}                                                       ;

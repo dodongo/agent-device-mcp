@@ -9,12 +9,8 @@ export type StateMachine<
   Ctx,
   State extends Tagged,
   Events extends { readonly [Kind in State["kind"]]: Readonly<Record<string, readonly unknown[]>> },
-  Initial extends State["kind"],
-  _Obligations extends
-    | ["requires" | "forbids" | "release", State["kind"], State["kind"]]
-    | ["progress", State["kind"], "bounded" | "deadline" | "wait" | "stream"] = never,
 > = {
-  readonly [Kind in State["kind"] | Initial]: Events[Kind] extends Readonly<
+  readonly [Kind in State["kind"]]: Events[Kind] extends Readonly<
     Record<PropertyKey, never>
   >
     ? Readonly<Record<PropertyKey, never>>

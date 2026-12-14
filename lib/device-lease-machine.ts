@@ -38,4 +38,4 @@ export const deviceLeaseTransitions = {
     finished: (_ctx, _state): State<"closed"> => CLOSED,
   },
   closed: {},
-} satisfies StateMachine<undefined, DeviceLease, Events, "pending", ["release","leased","closing"] | ["requires","closing","closed"] | ["forbids","closing","leased"] | ["progress","leased","wait"]>;
+} satisfies StateMachine<undefined, DeviceLease, Events>;

@@ -55,4 +55,4 @@ export const sshHostTransitions = {
       retryScope,
     }),
   },
-} satisfies StateMachine<undefined, SshHostLifecycle, Events, "idle">;
+} satisfies StateMachine<undefined, SshHostLifecycle, Events>;
