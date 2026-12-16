@@ -585,6 +585,22 @@ describe("AgentDevice startup", () => {
     }).pipe(Effect.scoped, Effect.provide(deviceRuntime)),
   );
 
+  it.effect("stops an inherited daemon only once across explicit stop and finalization", () =>
+    Effect.gen(function* () {
+      const runs = yield* Effect.scoped(Effect.gen(function* () {
+        const { host, runs } = yield* agentFixture(
+          () => Effect.die("Stop must not start the daemon"),
+          processOutput(0),
+          { httpPort: 12345, token: "previous-token", pid: 421 },
+        );
+        yield* host.stop;
+        yield* host.stop;
+        return runs;
+      }));
+      expect(runs.filter((run) => run.args.includes("daemon"))).toHaveLength(1);
+    }).pipe(Effect.provide(deviceRuntime)),
+  );
+
   it.effect("drops a dead daemon's record without running agent-device when the host stops", () =>
     Effect.gen(function* () {
       const deadPid = 422;

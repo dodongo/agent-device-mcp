@@ -354,3 +354,35 @@ if (state) {
     });
   }),
 );
+
+
+it.effect("stop kills a hub that ignores SIGTERM", () =>
+  Effect.gen(function* () {
+    if ((yield* HostProcess.Platform) === "win32") return;
+    yield* Effect.promise(async () => {
+      const home = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-ssh-hub-stop-"));
+      const entry = NodePath.join(home, "hub.mjs");
+      const state = NodePath.join(home, ".t3/device/hosts/owner");
+      await NodeFSP.mkdir(state, { recursive: true });
+      await NodeFSP.writeFile(entry, 'process.on("SIGTERM", () => {}); console.log("ready"); setInterval(() => {}, 1000);');
+      const hub = NodeChildProcess.spawn(process.execPath, [entry, "12345"]);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          hub.stdout.once("data", () => resolve());
+          hub.once("error", reject);
+          hub.once("exit", () => reject(Error("Hub exited before readiness")));
+        });
+        await NodeFSP.writeFile(NodePath.join(state, "hub.json"), JSON.stringify({
+          owner: "owner", entryPath: entry, port: 12345, pid: hub.pid,
+        }));
+        await exec(process.execPath, ["-e", remoteDeviceScript("owner", "stop", AGENT_DEVICE_VERSION)], {
+          env: { HOME: home, PATH: "/usr/bin:/bin" },
+        });
+        expect(hub.signalCode).toBe("SIGKILL");
+      } finally {
+        hub.kill("SIGKILL");
+        await NodeFSP.rm(home, { recursive: true, force: true });
+      }
+    });
+  }),
+);
