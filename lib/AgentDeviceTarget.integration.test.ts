@@ -251,6 +251,8 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
         ["snapshot"],
         ["snapshot", "--config", files[0]!],
         ["snapshot", "--config", "help"],
+        ["--label", "help", "alert", "accept"],
+        ["--modifiers", "version", "keyboard", "press", "A"],
         ["snapshot", "--config", files[0]!, "--session"],
       ]) {
         yield* Effect.promise(() =>
