@@ -562,7 +562,7 @@ export const make = Effect.fn("SimlockDeviceHost.make")(function* (
     const dir = path.join(hostDir, suffix);
     const configPath = path.join(dir, "agent-device.json");
     const agentToken = yield* currentToken;
-    yield* writeAgentDeviceConfig(configPath, {
+    yield* writeAgentDeviceConfig(deviceEnvironment.stateDir, configPath, {
       baseUrl: agentDeviceUrl,
       token: agentToken,
       stateDir: dir,

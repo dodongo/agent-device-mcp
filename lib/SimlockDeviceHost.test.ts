@@ -124,6 +124,13 @@ const fakePool = (
         const stateDir = (
           JSON.parse(yield* fs.readFileString(configFile)) as { stateDir: string }
         ).stateDir;
+        if ((yield* HostProcess.Platform) !== "win32") {
+          let directory = stateDir;
+          for (let i = 0; i < 4; i++) {
+            expect((yield* fs.stat(directory)).mode & 0o777).toBe(0o700);
+            directory = path.dirname(directory);
+          }
+        }
         if (command === "open") {
           if (options.failOpen) {
             return {
@@ -256,6 +263,11 @@ describe("Simlock device host", () => {
     Effect.gen(function* () {
       const pool = yield* fakePool();
       const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const environment = yield* DeviceEnvironment;
+      const legacy = path.join(environment.stateDir, "device", "simlock", "pool");
+      yield* fs.makeDirectory(legacy, { recursive: true });
+      if ((yield* HostProcess.Platform) !== "win32") yield* fs.chmod(legacy, 0o775);
       const workspace = yield* fs.makeTempDirectoryScoped();
       const scope = yield* Scope.make();
       const host = yield* makeHost(pool, config(), scope);

@@ -258,7 +258,7 @@ const mockDevices = Effect.fnUntraced(function* (
 it.effect("device_open: writes a Windows launcher as a PowerShell command", () =>
   Effect.gen(function* () {
     const local = mockHost("local", [pixel]);
-    const command = "C:\\Users\\O'Neil\\T3 Code\\agent-device.cmd";
+    const command = "C:\\Users\\O'Neil\\T3 Code\\O’Brien\\agent-device.cmd";
     const service = yield* DeviceService.makeWithHosts(
       new Map([[local.host.id, local.host]]),
       undefined,
@@ -272,7 +272,7 @@ it.effect("device_open: writes a Windows launcher as a PowerShell command", () =
     );
     expect(opened.agentDevice.command).toBe(command);
     expect(opened.quickStart).toContain(
-      "Drive it with & 'C:\\Users\\O''Neil\\T3 Code\\agent-device.cmd' (bound to this device",
+      "Drive it with & 'C:\\Users\\O''Neil\\T3 Code\\O’’Brien\\agent-device.cmd' (bound to this device",
     );
   }).pipe(Effect.provide(deviceLayer), Effect.scoped),
 );

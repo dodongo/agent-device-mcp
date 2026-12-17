@@ -511,6 +511,39 @@ const installedAgentDevice = Effect.gen(function* () {
 });
 
 describe("device setup consent", () => {
+  it.effect("reconciles direct settings changes before readiness and listing", () =>
+    Effect.gen(function* () {
+      const { service, settings, starts, agentStops } = yield* fixture();
+      yield* Ref.update(settings, (current) => ({
+        ...current,
+        enableDeviceSupport: true,
+        enableAgentDeviceAccess: true,
+        deviceOnboardingCompleted: true,
+      }));
+      expect(yield* service.agentReadinessIfSupported()).not.toBeNull();
+      expect(yield* service.list).toMatchObject({
+        agentAccessEnabled: true,
+        onboardingCompleted: true,
+      });
+      yield* Ref.update(settings, (current) => ({ ...current, enableAgentDeviceAccess: false }));
+      expect((yield* service.list).agentAccessEnabled).toBe(false);
+      expect(agentStops).toEqual(["stop"]);
+      yield* Ref.update(settings, (current) => ({ ...current, enableDeviceSupport: false }));
+      expect(yield* service.list).toMatchObject({ hostStatus: "disabled", devices: [], sessions: [] });
+      expect(starts.at(-1)).toBe("stop");
+    }),
+  );
+
+  it.effect("stops a helper started after a direct settings change", () =>
+    Effect.gen(function* () {
+      const { service, settings, starts } = yield* fixture();
+      yield* Ref.update(settings, (current) => ({ ...current, enableDeviceSupport: true }));
+      yield* service.readiness();
+      yield* service.configure({ enabled: false });
+      expect(starts).toEqual(["start", "stop"]);
+    }),
+  );
+
   it.effect("device_open binds the launcher to a newer mise copy than the bundled pin", () =>
     Effect.gen(function* () {
       const entry = yield* installedAgentDevice;
@@ -2100,7 +2133,7 @@ it.effect("failed manual installation leaves lifecycle state unchanged and can b
   }),
 );
 
-it.effect("reconciles SSH host settings without publishing no-op changes", () =>
+it.effect("reconciles live permissions and SSH hosts without publishing no-op changes", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-reconcile-" });
@@ -2115,6 +2148,7 @@ it.effect("reconciles SSH host settings without publishing no-op changes", () =>
       done: Deferred.Deferred<void>;
     }>();
     const removedFiles: string[] = [];
+    const stops: string[] = [];
     const localHost: DeviceHost.DeviceHost["Service"] = {
       id: LOCAL_DEVICE_HOST_ID,
       label: "This machine",
@@ -2130,8 +2164,8 @@ it.effect("reconciles SSH host settings without publishing no-op changes", () =>
       current: Effect.succeed(null),
       ensureReady: () => Effect.die("Unexpected device launch"),
       ensureAgentReady: () => Effect.die("Unexpected agent launch"),
-      stop: Effect.void,
-      stopAgent: Effect.void,
+      stop: Effect.sync(() => void stops.push("host")),
+      stopAgent: Effect.sync(() => void stops.push("agent")),
     };
     const service = yield* DeviceService.make.pipe(
       Effect.provideService(DeviceHost.DeviceHost, localHost),
@@ -2188,9 +2222,13 @@ it.effect("reconciles SSH host settings without publishing no-op changes", () =>
       ),
       Effect.provide(simulatedNetwork),
     );
-    const update = Effect.fnUntraced(function* (deviceHosts: ReadonlyArray<SshDeviceHostConfig>) {
+    const update = Effect.fnUntraced(function* (
+      deviceHosts: ReadonlyArray<SshDeviceHostConfig>,
+      patch?: Partial<DeviceSettings>,
+    ) {
       const value = yield* Ref.updateAndGet(savedSettings, (current) => ({
         ...current,
+        ...patch,
         deviceHosts: [...deviceHosts],
       }));
       const done = yield* Deferred.make<void>();
@@ -2217,6 +2255,15 @@ it.effect("reconciles SSH host settings without publishing no-op changes", () =>
     expect(removed.hosts.map((entry) => entry.id)).toEqual([LOCAL_DEVICE_HOST_ID]);
     expect(removed.hostStatuses[host.id]).toBeUndefined();
     expect(removedFiles).toHaveLength(1);
+
+    expect(yield* update([], { enableDeviceSupport: true, enableAgentDeviceAccess: true }))
+      .toMatchObject({ hostStatus: "idle", agentAccessEnabled: true });
+    expect(yield* update([], { enableAgentDeviceAccess: false }))
+      .toMatchObject({ hostStatus: "idle", agentAccessEnabled: false });
+    expect(yield* update([], { enableDeviceSupport: false }))
+      .toMatchObject({ hostStatus: "disabled", agentAccessEnabled: false });
+    expect(yield* update([])).toEqual(yield* service.state);
+    expect(stops).toEqual(["agent", "host"]);
   }).pipe(
     Effect.scoped,
     Effect.provide(
