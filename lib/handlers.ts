@@ -49,9 +49,10 @@ export function agentDeviceQuickStart(
     | { readonly kind: "simlock"; readonly installDirectory?: string },
   hostPlatform?: NodeJS.Platform,
 ): string {
-  const executable = hostPlatform === "win32" && !plainWord.test(command)
-    ? "& '" + command.replaceAll("'", "''") + "'"
-    : shellWord(command);
+  const executable =
+    hostPlatform === "win32" && !plainWord.test(command)
+      ? "& '" + command.replace(/['\u2018-\u201b]/g, "$&$&") + "'"
+      : shellWord(command);
   const target = targetArgs.map(shellWord).join(" ");
   const platform = PLATFORM_QUICK_START[device.platform];
   let platformNotes = platform.note;

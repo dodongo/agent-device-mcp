@@ -5,6 +5,7 @@ import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
+import { DeviceEnvironment } from "./DeviceEnvironment.ts";
 import { layerSettings } from "./DeviceEnvironment.test-support.ts";
 import { releaseAgentDeviceSession } from "./AgentDeviceTarget.ts";
 import * as DeviceHost from "./DeviceHost.ts";
@@ -103,9 +104,12 @@ it.effect("keeps hosts independent when serials collide and another host fails",
         return "/host-config.json";
       }),
     ).pipe(Effect.provide(deviceRuntime));
+    const settings = yield* DeviceEnvironment;
+    yield* settings.updateSettings({ enableDeviceSupport: true });
     expect(yield* service.agentReadinessIfSupported("b")).not.toBeNull();
     const listed = yield* service.list;
     expect(listed.devices.map((device) => device.hostId).sort()).toEqual(["a", "b"]);
+    expect(listed.hostStatus).toBe("idle");
     expect(listed.hostStatuses.offline?.status).toBe("failed");
     const threadId = ThreadId.make("thread");
     for (const hostId of ["a", "b"])
@@ -150,7 +154,7 @@ it.effect("keeps hosts independent when serials collide and another host fails",
   }).pipe(
     Effect.provide(
       layerSettings({
-        enableDeviceSupport: true,
+        enableDeviceSupport: false,
         enableAgentDeviceAccess: true,
       }),
     ),

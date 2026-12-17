@@ -1,3 +1,4 @@
+import { ensureDeviceDirectory } from "./DeviceDirectory.ts";
 // @effect-diagnostics globalJsonInEffect:off - JSON string literals embed paths safely into generated JavaScript.
 import * as HostProcess from "./internal/HostProcess.ts";
 import { resolveNodeExecutable } from "./internal/nodeRuntime.ts";
@@ -244,26 +245,27 @@ child.on("exit", code => { process.exitCode = code ?? 1; });
 `;
 
 /** Writes a launcher into `dir` and returns the executable agents run. */
-const writeLauncher = Effect.fn("AgentDeviceShim.writeLauncher")(function* (input: {
-  readonly dir: string;
-  readonly entryPath: string;
-  readonly boundArgs: ReadonlyArray<string>;
-}) {
+const writeLauncher = Effect.fn("AgentDeviceShim.writeLauncher")(function* (
+  stateDir: string,
+  dir: string,
+  entryPath: string,
+  boundArgs: ReadonlyArray<string>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const platform = yield* HostProcess.Platform;
   const node = yield* resolveNodeExecutable("Device automation");
-  yield* fs.makeDirectory(input.dir, { recursive: true });
-  const launcherPath = path.join(input.dir, "agent-device-launcher.mjs");
-  yield* fs.writeFileString(launcherPath, launcherSource(node, input.entryPath, input.boundArgs));
+  yield* ensureDeviceDirectory(stateDir, dir);
+  const launcherPath = path.join(dir, "agent-device-launcher.mjs");
+  yield* fs.writeFileString(launcherPath, launcherSource(node, entryPath, boundArgs));
   if (platform === "win32") {
     const script = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\nif not exist "${node}" (echo ${STALE_RUNTIME} 1>&2 & exit /b 1)\r\nset "ELECTRON_RUN_AS_NODE=1"\r\n"${node}" "${launcherPath}" %*\r\n`;
-    const scriptPath = path.join(input.dir, "agent-device.cmd");
+    const scriptPath = path.join(dir, "agent-device.cmd");
     yield* fs.writeFileString(scriptPath, script);
     return scriptPath;
   }
   const script = `#!/bin/sh\n[ -x ${quoteShell(node)} ] || { echo ${quoteShell(STALE_RUNTIME)} >&2; exit 1; }\nexport ELECTRON_RUN_AS_NODE=1\nexec ${quoteShell(node)} ${quoteShell(launcherPath)} "$@"\n`;
-  const scriptPath = path.join(input.dir, "agent-device");
+  const scriptPath = path.join(dir, "agent-device");
   yield* fs.writeFileString(scriptPath, script);
   yield* fs.chmod(scriptPath, 0o755);
   return scriptPath;
@@ -276,7 +278,7 @@ export const ensureAgentDeviceShim = Effect.fn("AgentDeviceShim.ensure")(functio
 }) {
   const path = yield* Path.Path;
   const shimDir = path.join(input.stateDir, SHIM_DIR);
-  yield* writeLauncher({ dir: shimDir, entryPath: input.entryPath, boundArgs: [] });
+  yield* writeLauncher(input.stateDir, shimDir, input.entryPath, []);
   return shimDir;
 });
 
@@ -291,11 +293,12 @@ export const bindAgentDeviceLauncher = Effect.fn("AgentDeviceShim.bind")(functio
   readonly targetArgs: ReadonlyArray<string>;
 }) {
   const path = yield* Path.Path;
-  return yield* writeLauncher({
-    dir: path.join(input.stateDir, TARGETS_DIR, input.session),
-    entryPath: input.entryPath,
-    boundArgs: input.targetArgs,
-  });
+  return yield* writeLauncher(
+    input.stateDir,
+    path.join(input.stateDir, TARGETS_DIR, input.session),
+    input.entryPath,
+    input.targetArgs,
+  );
 });
 
 /** Removes the bound launchers of agent-device sessions not in `live`. */

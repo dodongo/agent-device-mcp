@@ -93,7 +93,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
       const dir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-endpoint-" });
       const entryPath = path.join(dir, "cli.mjs");
       yield* fs.writeFileString(entryPath, "console.log(JSON.stringify(process.argv.slice(2)));");
-      const configPath = path.join(dir, "host.json");
+      const configPath = path.join(dir, "device", "config", "host.json");
       // A port that was just free: nothing listens on it, so a connect is refused.
       const port = yield* Effect.promise(
         () =>
@@ -105,7 +105,7 @@ exec '${process.execPath.replaceAll("'", "'\"'\"'")}' "$@"
             });
           }),
       );
-      yield* writeAgentDeviceConfig(configPath, {
+      yield* writeAgentDeviceConfig(dir, configPath, {
         baseUrl: `http://127.0.0.1:${port}`,
         token: "secret",
       });
@@ -211,7 +211,7 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
       );
       const ports = [yield* listeningPort, yield* listeningPort, yield* listeningPort];
       for (const [index, file] of files.entries())
-        yield* writeAgentDeviceConfig(file, {
+        yield* writeAgentDeviceConfig(dir, file, {
           baseUrl: `http://127.0.0.1:${ports[index]}`,
           token: `token-${index}`,
         });
@@ -233,7 +233,7 @@ if (process.env.AGENT_DEVICE_DAEMON_BASE_URL) process.exit(2);`,
         { daemonBaseUrl: `http://127.0.0.1:${ports[1]}`, daemonAuthToken: "token-1" },
       ]);
       const second = yield* fs.readFileString(files[1]!);
-      yield* writeAgentDeviceConfig(files[0]!, {
+      yield* writeAgentDeviceConfig(dir, files[0]!, {
         baseUrl: `http://127.0.0.1:${ports[2]}`,
         token: "new",
       });

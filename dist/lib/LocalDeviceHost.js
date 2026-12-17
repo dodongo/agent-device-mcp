@@ -1,3 +1,4 @@
+import { ensureDeviceDirectory } from "./DeviceDirectory.js";
 import { pruneLocalDeviceTools } from "./deviceToolMaintenance.js";
 import { deviceToolInstallMessage } from "./schemas.js";
 // The hub runs at origin root; T3 strips its prefix and the Device panel derives stream URLs from it.
@@ -411,6 +412,21 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
     return `${Option.getOrUndefined(info.value.mtime)?.getTime()}:${info.value.size}`;
   });
 
+  const prepareDirectory = (directory        ) =>
+    ensureDeviceDirectory(config.stateDir, directory).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(HostProcess.Platform, hostPlatform),
+      Effect.mapError(
+        (cause) =>
+          new DeviceHost.DeviceHostError({
+            hostId,
+            step: "preparing the device state directory",
+            cause,
+          }),
+      ),
+    );
+
   const spawnHub = Effect.fn("LocalDeviceHost.spawnHub")(function* (
     hubTool                 ,
     nodePath        ,
@@ -418,12 +434,10 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
   )                                                           {
     yield* reapStaleHub;
     const stamp = yield* emulatorStamp;
-    yield* fs
-      .makeDirectory(agentDeviceStateDir(path, config.stateDir), { recursive: true })
-      .pipe(Effect.ignore);
+    yield* prepareDirectory(agentDeviceStateDir(path, config.stateDir));
     // The hub records its token in this folder, kept with the rest of the server's state.
     const hubStateDir = path.join(config.stateDir, "device", "hub");
-    yield* fs.makeDirectory(hubStateDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore);
+    yield* prepareDirectory(hubStateDir);
     const port = yield* net.reserveLoopbackPort("127.0.0.1").pipe(
       Effect.mapError(
         (cause) =>
@@ -594,7 +608,7 @@ export const make = Effect.fn("LocalDeviceHost.make")(function* () {
                                       
     {
     const stateDir = agentDeviceStateDir(path, config.stateDir);
-    yield* fs.makeDirectory(stateDir, { recursive: true }).pipe(Effect.ignore);
+    yield* prepareDirectory(stateDir);
     const existing = yield* readDaemonFile().pipe(Effect.option);
     const daemonEnvironment                    = {
       ...(yield* currentHostEnvironment),
