@@ -773,7 +773,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       return next;
     if (previous.enabled === next.enabled) {
       if (previous.agentAccessEnabled && !next.agentAccessEnabled) {
-        yield* Effect.forEach(hosts.values(), (host) => host.stopAgent, { discard: true });
+        yield* Effect.forEach(hosts.values(), (host) => host.stopAgent, { concurrency: 4, discard: true });
       }
       yield* publish((state) => ({
         ...state,
@@ -782,7 +782,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       }));
     } else {
       if (!next.enabled) {
-        yield* Effect.forEach(hosts.values(), (host) => host.stop, { discard: true });
+        yield* Effect.forEach(hosts.values(), (host) => host.stop, { concurrency: 4, discard: true });
         failedListings.clear();
         discoveryDetails.clear();
       }

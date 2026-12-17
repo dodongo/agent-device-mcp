@@ -1,4 +1,5 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { deviceDirectoryInfo } from "./DeviceEnvironment.test-support.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
@@ -32,6 +33,7 @@ it.effect(
       const token = "device-token".repeat(3);
       const fs = FileSystem.makeNoop({
         makeDirectory: () => Effect.void,
+        lstat: () => Effect.succeed(deviceDirectoryInfo),
         readFileString: () =>
           Effect.sync(() => JSON.stringify({ pid: 42, port: 12345, token, version: "test" })),
       });

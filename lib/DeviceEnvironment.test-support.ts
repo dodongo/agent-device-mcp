@@ -1,3 +1,5 @@
+import * as ByteSize from "effect/ByteSize";
+import * as Option from "effect/Option";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -12,6 +14,23 @@ import {
 } from "./DeviceEnvironment.ts";
 
 import { mockNetwork } from "./internal/Net.test-support.ts";
+
+export const deviceDirectoryInfo: FileSystem.File.Info = {
+  type: "Directory",
+  mode: 0o700,
+  dev: 1n,
+  size: ByteSize.bytes(0),
+  mtime: Option.none(),
+  atime: Option.none(),
+  birthtime: Option.none(),
+  ino: Option.none(),
+  nlink: Option.none(),
+  uid: Option.none(),
+  gid: Option.none(),
+  rdev: Option.none(),
+  blksize: Option.none(),
+  blocks: Option.none(),
+};
 
 export const simulatedNetwork = mockNetwork();
 

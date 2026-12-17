@@ -5,6 +5,18 @@ import * as Path from "effect/Path";
 import { ensureDeviceDirectory } from "./DeviceDirectory.ts";
 import { mockDeviceRuntime } from "./internal/HostProcess.test-support.ts";
 
+it.effect("ensureDeviceDirectory: repairs the server ownership directory itself", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const state = yield* fs.makeTempDirectoryScoped();
+    const root = path.join(state, "device");
+    yield* fs.makeDirectory(root, { mode: 0o755 });
+    yield* ensureDeviceDirectory(state, root);
+    expect((yield* fs.stat(root)).mode & 0o777).toBe(0o700);
+  }).pipe(Effect.provide(mockDeviceRuntime())),
+);
+
 it.effect("ensureDeviceDirectory: rejects paths outside the device subtree", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

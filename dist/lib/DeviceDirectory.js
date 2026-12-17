@@ -12,7 +12,8 @@ export const ensureDeviceDirectory = Effect.fn("DeviceDirectory.ensure")(functio
   const path = yield* Path.Path;
   const root = path.resolve(stateDir);
   const target = path.resolve(directory);
-  if (!target.startsWith(path.join(root, "device") + path.sep))
+  const deviceRoot = path.join(root, "device");
+  if (target !== deviceRoot && !target.startsWith(deviceRoot + path.sep))
     return yield* PlatformError.badArgument({
       module: "DeviceDirectory",
       method: "ensure",

@@ -2927,6 +2927,26 @@ describe("locating a device id across hosts", () => {
       platform: deviceId.startsWith("Pixel") ? "android" : "ios",
     });
 
+  it.effect.each(["stop", "stopAgent"] as const)("%s starts on other hosts while one is slow", (method) =>
+    Effect.gen(function* () {
+      let started = 0;
+      const stop = Effect.gen(function* () {
+        started++;
+        yield* Effect.yieldNow;
+        expect(started).toBe(2);
+      });
+      yield* withHosts(
+        [thisMachine, macMini].map((host) => ({ ...listingHost(host, []), [method]: stop })),
+        (service) => service.configure(
+          method === "stop" ? { enabled: false } : { agentAccessEnabled: false },
+          { refreshDevices: false },
+        ),
+        { enableDeviceSupport: true, enableAgentDeviceAccess: true },
+      );
+      expect(started).toBe(2);
+    }),
+  );
+
   it.effect("finds a device id that exists only on another host", () =>
     withTwoHosts((service) =>
       Effect.gen(function* () {

@@ -1,3 +1,4 @@
+import { deviceDirectoryInfo } from "./DeviceEnvironment.test-support.ts";
 import { deviceRuntime } from "./internal/HostProcess.test-support.ts";
 import { expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
@@ -72,6 +73,7 @@ const startDevice = (
     );
     const fs = FileSystem.makeNoop({
       makeDirectory: () => Effect.void,
+      lstat: () => Effect.succeed(deviceDirectoryInfo),
       writeFileString: (path, contents, options) =>
         Effect.sync(() => {
           expect(options).toEqual({ mode: 0o600, flag: "wx" });

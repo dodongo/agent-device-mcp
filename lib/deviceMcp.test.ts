@@ -1,3 +1,4 @@
+import { deviceDirectoryInfo } from "./DeviceEnvironment.test-support.ts";
 import { deviceRuntime } from "./internal/HostProcess.test-support.ts";
 import * as HttpClient from "effect/http/HttpClient";
 import { expect, it } from "@effect/vitest";
@@ -89,6 +90,7 @@ it.effect("serve: merges configuration edits over defaults and retains the last 
     let published = "";
     const files = FileSystem.makeNoop({
       makeDirectory: () => Effect.void,
+      lstat: () => Effect.succeed(deviceDirectoryInfo),
       remove: () => Effect.void,
       exists: () => Effect.succeed(false),
       readFileString: (path) =>

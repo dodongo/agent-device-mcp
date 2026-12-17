@@ -26,6 +26,7 @@ import {
   type DeviceLease,
   type LeaseEnd,
 } from "./device-lease-machine.ts";
+import { ensureDeviceDirectory } from "./DeviceDirectory.ts";
 import type { DeviceCaller } from "./DeviceCaller.ts";
 import { type DeviceEndpoint, deviceEndpointPath, readDeviceEndpoint } from "./deviceEndpoint.ts";
 import {
@@ -262,7 +263,7 @@ export const serveDevice = Effect.fn("serveDevice")(function* <E, R>(
   const path = yield* Path.Path;
   const endpoint = yield* deviceEndpointPath(config.stateDir);
   const directory = path.dirname(endpoint);
-  yield* fs.makeDirectory(directory, { recursive: true, mode: 0o700 });
+  yield* ensureDeviceDirectory(config.stateDir, directory);
   const holdOwnership = yield* DeviceOwnership;
   const acquired = yield* holdOwnership(path.join(directory, "server-owner.sqlite")).pipe(
     Effect.as(true),
