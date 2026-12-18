@@ -48,6 +48,7 @@ const VALUE_FLAGS                        = [
   "--device",
   "--device-baseline",
   "--device-mode",
+  "--device-needs",
   "--device-orientation",
   "--dsym",
   "--duration-ms",

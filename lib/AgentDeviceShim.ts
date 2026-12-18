@@ -48,6 +48,7 @@ const VALUE_FLAGS: ReadonlyArray<string> = [
   "--device",
   "--device-baseline",
   "--device-mode",
+  "--device-needs",
   "--device-orientation",
   "--dsym",
   "--duration-ms",
