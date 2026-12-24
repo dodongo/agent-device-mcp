@@ -24,7 +24,6 @@ const DeviceSettingsSchema = Schema.Struct({
   deviceHosts: SshDeviceHostConfigs,
   easDeviceHosts: EasDeviceHostConfigs,
   simlockDeviceHosts: SimlockDeviceHostConfigs,
-  simlockDeviceHostsEnabled: Schema.Boolean,
 });
 export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   enableDeviceSupport: false,
@@ -33,7 +32,6 @@ export const DEFAULT_DEVICE_SETTINGS: DeviceSettings = {
   deviceHosts: [],
   easDeviceHosts: [],
   simlockDeviceHosts: [],
-  simlockDeviceHostsEnabled: false,
 };
 type ServerSettingsError = Error & { readonly _tag: "ServerSettingsError" };
 
@@ -62,7 +60,6 @@ export const deviceConfigurationFromSettings = (
   deviceHosts: settings.deviceHosts,
   easDeviceHosts: settings.easDeviceHosts,
   simlockDeviceHosts: settings.simlockDeviceHosts,
-  simlockDeviceHostsEnabled: settings.simlockDeviceHostsEnabled,
   secretProviders: settings.secretProviders,
   projectSettingsOverrides: Object.fromEntries(
     Object.entries(settings.projectSettingsOverrides).map(([id, override]) => [

@@ -1082,7 +1082,6 @@ it.effect("make: retires an ended Simlock session without a new device request",
         layerSecretResolver,
         layerTest({ prefix: "t3-simlock-service-" }, {
           enableDeviceSupport: true,
-          simlockDeviceHostsEnabled: true,
           simlockDeviceHosts: [{
             id: "pool", kind: "simlock", label: "Simlock", gatewayUrl: "https://pool.test",
             agentToken: "pool-token", maxLeases: 2, maxLeaseMinutes: 5,

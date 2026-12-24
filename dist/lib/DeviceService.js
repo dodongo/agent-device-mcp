@@ -1965,12 +1965,11 @@ export const make = Effect.gen(function* () {
                                                              
                                                                 
                                                                         
-                                                
    )                                  => {
     const hosts                          = [...value.deviceHosts];
     for (const host of [
       ...value.easDeviceHosts,
-      ...(value.simlockDeviceHostsEnabled ? value.simlockDeviceHosts : []),
+      ...value.simlockDeviceHosts,
     ]) {
       if (!hosts.some((existing) => existing.id === host.id)) hosts.push(host);
     }
