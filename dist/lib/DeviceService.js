@@ -337,6 +337,8 @@ const sessionsOpenedBy = (
                             
                                 
                               
+                                                                                                   
+                          
  
 
                                        
@@ -448,7 +450,9 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       );
       const retired = [...boundLaunchers].filter(([session]) => !live.has(session));
       for (const [session] of retired) boundLaunchers.delete(session);
-      const ending = retired.filter(([session]) => !hostSessionLaunchers.delete(session));
+      const ending = retired.filter(
+        ([session, bound]) => !hostSessionLaunchers.delete(session) && !bound.ended,
+      );
       yield* Effect.forEach(ending, ([session, bound]) => releaseLauncher(session, bound), {
         concurrency: "unbounded",
         discard: true,
@@ -470,7 +474,8 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       ).pipe(Effect.provideService(Digest.Digest, digest));
       const bound = boundLaunchers.get(name);
       if (!bound || hostSessionLaunchers.has(name)) continue;
-      yield* releaseLauncher(name, bound);
+      if (bound.ended) boundLaunchers.set(name, { ...bound, ended: false });
+      else yield* releaseLauncher(name, bound);
       released.push(name);
     }
     // Close while booted, but keep the binding for a retry if power-off fails.
@@ -1247,7 +1252,10 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     const name = yield* agentDeviceSession(session.threadId, session.hostId, session.deviceId).pipe(
       Effect.provideService(Digest.Digest, digest),
     );
+    const bound = boundLaunchers.get(name);
     yield* ready.releaseAgentSession(name, session.deviceId);
+    if (bound && boundLaunchers.get(name) === bound)
+      boundLaunchers.set(name, { ...bound, ended: true });
   });
 
   const close                                    = Effect.fn("DeviceService.close")(
@@ -1652,6 +1660,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
               launcher,
               hostId: target.hostId,
               deviceId: target.deviceId,
+              ended: false,
             });
             return Option.some(launcher);
           }),

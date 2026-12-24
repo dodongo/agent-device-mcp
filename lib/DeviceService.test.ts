@@ -2520,6 +2520,43 @@ describe("agent session release on close", () => {
     }),
   );
 
+  it.effect.each([
+    { ending: "close", shutdown: false, failsFirst: false, closes: 1 },
+    { ending: "power-off", shutdown: true, failsFirst: false, closes: 1 },
+    { ending: "power-off retry", shutdown: true, failsFirst: true, closes: 2 },
+  ])("ends a session with a bound launcher once per attempt ($ending)", ({ shutdown, failsFirst, closes }) =>
+    Effect.gen(function* () {
+      const { service, closedSessions, connection } = yield* fixture(
+        Effect.void,
+        undefined,
+        false,
+        undefined,
+        false,
+        undefined,
+        {
+          launchers: {
+            bind: ({ session }) => Effect.succeed(session),
+            prune: () => Effect.void,
+          },
+        },
+      );
+      yield* service.configure({ enabled: true, agentAccessEnabled: true });
+      const threadId = ThreadId.make("bound");
+      const session = yield* openClaim(service, threadId);
+      const target = { threadId, hostId: session.hostId, deviceId: session.deviceId };
+      const agent = yield* service.agentTarget(target);
+      yield* service.agentLauncher({ ...target, targetArgs: agent.args });
+      if (failsFirst) {
+        connection.failShutdown = true;
+        expect(Exit.isFailure(yield* Effect.exit(service.close({ threadId, shutdown })))).toBe(true);
+        connection.failShutdown = false;
+      }
+      yield* service.close({ threadId, shutdown });
+      expect((yield* service.state).sessions).toHaveLength(0);
+      expect(closedSessions).toHaveLength(closes);
+    }),
+  );
+
   it.effect("releases the post-boot agentTarget session for a cold Android AVD", () =>
     Effect.gen(function* () {
       const { service, closedSessions } = yield* fixture();
@@ -2607,7 +2644,7 @@ describe("agent session release on close", () => {
           const closedHolder = expect.objectContaining({
             params: expect.objectContaining({ session: previous.agentDevice.session }),
           });
-          expect(closedSessions).toEqual([closedHolder, closedHolder]);
+          expect(closedSessions).toEqual([closedHolder]);
         } else {
           expect(result.quickStart).toContain("DEVICE_IN_USE");
           expect(result.quickStart).toContain(status === "active" ? "'Active holder' (existing-holder)" : holderId);
@@ -2619,7 +2656,7 @@ describe("agent session release on close", () => {
           const retried = yield* open;
           expect(retried.quickStart).not.toContain("DEVICE_IN_USE");
           expect((yield* service.state).sessions.map((session) => session.threadId)).toEqual([openerId]);
-          expect(closedSessions).toHaveLength(3);
+          expect(closedSessions).toHaveLength(2);
         }
       }),
   );
@@ -2702,7 +2739,7 @@ describe("agent session release on close", () => {
         if (interrupting) yield* Fiber.join(interrupting);
         yield* Fiber.join(activating);
         expect(beforeClose).toEqual(["lookup"]);
-        expect(closedSessions).toHaveLength(order === "close fails" ? 1 : 2);
+        expect(closedSessions).toHaveLength(1);
         if (order === "close fails") {
           expect(Exit.isSuccess(exit) && exit.value.quickStart).toContain("DEVICE_IN_USE");
           expect(events).toEqual(["lookup", "active"]);
