@@ -1,3 +1,6 @@
+import * as Exit from "effect/Exit";
+import * as PlatformError from "effect/PlatformError";
+import { agentDeviceConfigPath, writeAgentDeviceConfig } from "./AgentDeviceTarget.ts";
 import { deviceRuntime } from "./internal/HostProcess.test-support.ts";
 import * as HostProcess from "./internal/HostProcess.ts";
 import { describe, expect, it } from "@effect/vitest";
@@ -326,5 +329,31 @@ describe("host-bound agent commands", () => {
       Effect.provideService(HostProcess.IsExecutable, false),
       Effect.provide(deviceRuntime),
     ),
+  );
+
+  it.effect("leaves no temporary directory behind after a write or a failed rename", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-device-config-cleanup-" });
+      const file = yield* agentDeviceConfigPath(stateDir, "mini", path);
+      const entries = fs.readDirectory(path.dirname(file));
+      const endpoint = (port: number) => ({ baseUrl: `http://127.0.0.1:${port}`, token: "t" });
+      yield* writeAgentDeviceConfig(stateDir, file, endpoint(1001));
+      yield* writeAgentDeviceConfig(stateDir, file, endpoint(1002));
+      expect(yield* entries).toEqual([path.basename(file)]);
+      if (HostProcess.Platform.defaultValue() !== "win32")
+        expect((yield* fs.stat(file)).mode & 0o777).toBe(0o600);
+      const failed = yield* writeAgentDeviceConfig(stateDir, file, endpoint(1003)).pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          rename: () =>
+            Effect.fail(PlatformError.badArgument({ module: "FileSystem", method: "rename" })),
+        }),
+        Effect.exit,
+      );
+      expect(Exit.isFailure(failed)).toBe(true);
+      expect(yield* entries).toEqual([path.basename(file)]);
+    }).pipe(Effect.scoped, Effect.provide(deviceRuntime)),
   );
 });

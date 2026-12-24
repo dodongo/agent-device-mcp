@@ -436,25 +436,26 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     }),
   );
 
-  const releaseLaunchers = (sessions                              ) =>
-    launcherLock.withPermit(
-      Effect.forEach(
-        sessions,
-        (session) =>
-          Effect.gen(function* () {
-            const name = yield* agentDeviceSession(
-              session.threadId,
-              session.hostId,
-              session.deviceId,
-            ).pipe(Effect.provideService(Digest.Digest, digest));
-            const launcher = boundLaunchers.get(name);
-            if (!launcher || hostSessionLaunchers.has(name) || !launchers?.release) return;
-            yield* launchers.release(launcher);
-            boundLaunchers.delete(name);
-          }),
-        { discard: true },
-      ),
-    );
+  const shutdownWithLaunchers = Effect.fn("DeviceService.shutdownWithLaunchers")(function* (
+    sessions                              ,
+    shutdown                                  ,
+  ) {
+    const released           = [];
+    for (const session of sessions) {
+      const name = yield* agentDeviceSession(
+        session.threadId,
+        session.hostId,
+        session.deviceId,
+      ).pipe(Effect.provideService(Digest.Digest, digest));
+      const launcher = boundLaunchers.get(name);
+      if (!launcher || hostSessionLaunchers.has(name) || !launchers?.release) continue;
+      yield* launchers.release(launcher);
+      released.push(name);
+    }
+    // Close while booted, but keep the binding for a retry if power-off fails.
+    yield* shutdown;
+    for (const name of released) boundLaunchers.delete(name);
+  }, launcherLock.withPermit);
 
   // Uninterruptible so a committed retirement always prunes, even if its caller is cancelled.
   const publish = (update                                                   ) =>
@@ -1149,16 +1150,23 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     ready                 ,
     deviceId          ,
     platform                ,
+    ending                               ,
   ) {
-    yield* ready.devices.shutdown({ id: deviceId, platform });
-    yield* publish((state) => ({
+    const shutdown = ready.devices.shutdown({ id: deviceId, platform });
+    const retire = publish((state) => ({
       ...state,
+      sessions: ending
+        ? state.sessions.filter((session) => !ending.includes(session))
+        : state.sessions,
       devices: state.devices.map((device) =>
         device.hostId === ready.hostId && device.id === deviceId
           ? { ...device, booted: false }
           : device,
       ),
     }));
+    yield* (ending ? shutdownWithLaunchers(ending, shutdown) : shutdown).pipe(
+      Effect.onExitIf(Exit.isSuccess, () => Effect.asVoid(retire)),
+    );
   });
 
   const closeAgentSession = Effect.fn("DeviceService.closeAgentSession")(function* (
@@ -1193,6 +1201,10 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
                 ),
               )
             : closing;
+          const resolved         
+                                            
+                                                   
+             = [];
           for (const session of ending) {
             const host = yield* resolveHost(session.hostId);
             const ready = yield* host.current;
@@ -1203,9 +1215,17 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
                 hostLabel: host.label,
                 reason: "Device host is reconnecting. Retry close after it reconnects.",
               });
+            if (input.shutdown && !ready)
+              return yield* new DeviceHostUnavailableError({
+                hostId: session.hostId,
+                hostLabel: host.label,
+                reason: "Device host is not running. Reconnect before retrying close.",
+              });
+            resolved.push({ session, ready: ready ? { hostId: host.id, ...ready } : null });
+          }
+          for (const { session, ready } of resolved) {
             yield* closeAgentSession(ready, session);
           }
-          if (input.shutdown) yield* releaseLaunchers(ending);
           if (input.shutdown) {
             for (const session of closing) {
               const ready = yield* currentReadiness(session.hostId);
@@ -1214,13 +1234,17 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
                   hostId: session.hostId,
                   reason: "Device host is not running. Reconnect before retrying close.",
                 });
-              yield* shutdownDevice(ready, session.deviceId, session.platform);
+              const deviceSessions = ending.filter(
+                (entry) => entry.hostId === session.hostId && entry.deviceId === session.deviceId,
+              );
+              yield* shutdownDevice(ready, session.deviceId, session.platform, deviceSessions);
             }
+          } else {
+            yield* publish((current) => ({
+              ...current,
+              sessions: current.sessions.filter((session) => !ending.includes(session)),
+            }));
           }
-          yield* publish((current) => ({
-            ...current,
-            sessions: current.sessions.filter((session) => !ending.includes(session)),
-          }));
           return closing;
         }),
       );

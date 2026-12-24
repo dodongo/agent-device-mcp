@@ -15,6 +15,8 @@ import {
 } from "./schemas.js";
 
 const BOOT_TIMEOUT = Duration.minutes(3);
+const HUB_BOOT_REQUEST_TIMEOUT = Duration.minutes(4);
+const IOS_HUB_BOOT_REQUEST_TIMEOUT = Duration.seconds(130);
 const ANDROID_BOOT_COMPLETED_TIMEOUT = Duration.minutes(2);
 const ANDROID_BOOT_POLL_INTERVAL = Duration.millis(1_500);
 const ANDROID_BOOT_WARMUP_TIMEOUT = Duration.seconds(60);
@@ -580,7 +582,7 @@ const makeBoot = (
         diagnostics,
       )
         ? "disk_space"
-        : /timed? out|timeout/i.test(diagnostics)
+        : /timed? out|timeout|did not respond within/i.test(diagnostics)
           ? "timeout"
           : "launch_failed",
       ...(diagnostics ? { diagnostics: boundDiagnostics(diagnostics) } : {}),
@@ -589,11 +591,34 @@ const makeBoot = (
   };
 
   function* bootDevice(device            ) {
+    const isIos = device.platform === "ios";
     const result = yield* postJson(
       "/api/devices/boot",
       { platform: device.platform, id: device.id, name: device.name },
       "boot",
-    ).pipe(Effect.flatMap((request) => hubJson(request, HubActionResult, "boot", BOOT_TIMEOUT)));
+    ).pipe(
+      Effect.flatMap((request) =>
+        hubJson(
+          request,
+          HubActionResult,
+          "boot",
+          isIos ? IOS_HUB_BOOT_REQUEST_TIMEOUT : HUB_BOOT_REQUEST_TIMEOUT,
+        ),
+      ),
+      Effect.catchIf(
+        (error) => isIos && error.operation === "boot" && Cause.isTimeoutError(error.cause),
+        (error) =>
+          Effect.fail(
+            new DeviceBootError({
+              hostId,
+              deviceId: device.id,
+              reason: "timeout",
+              diagnostics: `The device hub did not respond within ${Duration.toSeconds(IOS_HUB_BOOT_REQUEST_TIMEOUT)} seconds while booting the iOS simulator. CoreSimulatorService may need restarting.`,
+              cause: error.cause,
+            }),
+          ),
+      ),
+    );
     if (!result.ok) {
     if (
       device.platform === "android" &&
