@@ -805,5 +805,7 @@ export const makeDeviceHubOperations = (options: HubOptions): DeviceOperations =
     attach,
     shutdown,
     screenshot: makeScreenshot(options, transport),
+    // serve-sim's start boots a simulator that is off and waits for its boot to finish.
+    fixedIdPlatforms: ["ios"] as const,
   };
 };

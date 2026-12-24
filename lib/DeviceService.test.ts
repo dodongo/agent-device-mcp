@@ -293,7 +293,9 @@ const fixture = Effect.fn("fixture")(function* (
         );
       }
       if (request.url.endsWith("/grid/api/start")) {
-        return HttpClientResponse.fromWeb(request, Response.json({ ok: true }));
+        return devices.some((device) => device.platform === "ios")
+          ? HttpClientResponse.fromWeb(request, Response.json({ ok: true }))
+          : HttpClientResponse.fromWeb(request, Response.json({ ok: false }, { status: 500 }));
       }
       if (request.url.includes("/vendor/serve-emu/health")) {
         return HttpClientResponse.fromWeb(request, Response.json({ ok: true, status: "streaming" }));
@@ -766,6 +768,49 @@ describe("device setup consent", () => {
       const state = yield* service.state;
       expect(state.devices.map((device) => device.id)).toEqual(["emulator-5554"]);
       expect(state.bootingDevices).toEqual([]);
+    }),
+  );
+
+  it.effect("opens a listed simulator without listing again and names one that is gone", () =>
+    Effect.gen(function* () {
+      const { service, devices, listing, requests } = yield* fixture();
+      const simulator = {
+        id: DeviceId.make("iphone"),
+        name: "iPhone",
+        platform: "ios",
+        version: "iOS 26",
+        booted: false,
+        physical: false,
+      } as const;
+      devices.push(simulator);
+      yield* service.configure({ enabled: true });
+      const oldListingReady = yield* Deferred.make<void>();
+      const releaseOldListing = yield* Deferred.make<void>();
+      listing.afterNextResult = Deferred.succeed(oldListingReady, undefined).pipe(
+        Effect.andThen(Deferred.await(releaseOldListing)),
+      );
+      const oldList = yield* Effect.forkChild(service.list);
+      yield* Deferred.await(oldListingReady);
+      requests.length = 0;
+      const open = service.open({
+        threadId: ThreadId.make("listed-simulator"),
+        deviceId: simulator.id,
+        platform: "ios",
+      });
+      yield* open;
+      expect(requests.map((url) => new URL(url).pathname)).toEqual([
+        "/api/devices/boot",
+        "/vendor/serve-sim/grid/api/start",
+      ]);
+      // The listing under way saw the simulator off.
+      yield* Deferred.succeed(releaseOldListing, undefined);
+      yield* Fiber.join(oldList);
+      expect(
+        (yield* service.state).devices.find((device) => device.id === simulator.id)?.booted,
+      ).toBe(true);
+
+      devices.length = 0;
+      expect((yield* open.pipe(Effect.flip))._tag).toBe("DeviceNotFoundError");
     }),
   );
 
@@ -2554,9 +2599,10 @@ describe("agent session release on close", () => {
         if (status === "idle or missing") {
           expect(result.quickStart).not.toContain("DEVICE_IN_USE");
           expect((yield* service.state).sessions.map((session) => session.threadId)).toEqual([openerId]);
-          expect(closedSessions).toEqual([
-            expect.objectContaining({ params: expect.objectContaining({ session: previous.agentDevice.session }) }),
-          ]);
+          const closedHolder = expect.objectContaining({
+            params: expect.objectContaining({ session: previous.agentDevice.session }),
+          });
+          expect(closedSessions).toEqual([closedHolder, closedHolder]);
         } else {
           expect(result.quickStart).toContain("DEVICE_IN_USE");
           expect(result.quickStart).toContain(status === "active" ? "'Active holder' (existing-holder)" : holderId);
@@ -2568,7 +2614,7 @@ describe("agent session release on close", () => {
           const retried = yield* open;
           expect(retried.quickStart).not.toContain("DEVICE_IN_USE");
           expect((yield* service.state).sessions.map((session) => session.threadId)).toEqual([openerId]);
-          expect(closedSessions).toHaveLength(2);
+          expect(closedSessions).toHaveLength(3);
         }
       }),
   );
@@ -2651,7 +2697,7 @@ describe("agent session release on close", () => {
         if (interrupting) yield* Fiber.join(interrupting);
         yield* Fiber.join(activating);
         expect(beforeClose).toEqual(["lookup"]);
-        expect(closedSessions).toHaveLength(1);
+        expect(closedSessions).toHaveLength(order === "close fails" ? 1 : 2);
         if (order === "close fails") {
           expect(Exit.isSuccess(exit) && exit.value.quickStart).toContain("DEVICE_IN_USE");
           expect(events).toEqual(["lookup", "active"]);
