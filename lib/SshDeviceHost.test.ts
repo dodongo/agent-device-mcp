@@ -552,7 +552,7 @@ it.effect("releases the forward of a bootstrap interrupted before its hub answer
   }).pipe(Effect.scoped, Effect.provide(agentInstallation), Effect.provide(deviceRuntime)),
 );
 
-it.effect("lists Android devices without probing the host again once it reports Android", () =>
+it.effect.each([{ ios: true }, { ios: false }])("probes for Android only until the host reports it: %o", ({ ios }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const home = yield* fs.makeTempDirectoryScoped();
@@ -576,14 +576,17 @@ it.effect("lists Android devices without probing the host again once it reports 
                 )
               : "";
           const mode = /const mode = "([^"]+)"/.exec(script)?.[1] ?? "";
-          modes.push(mode);
+          const simctl = mode === "" && String(command.args.at(-1)).includes("simctl");
+          modes.push(simctl ? "simctl" : mode);
           output =
             mode === ""
-              ? "Pixel_8\n"
+              ? simctl
+                ? '{"devices":{}}'
+                : "Pixel_8\n"
               : JSON.stringify({
                   nodePath: "/node",
                   platforms: [
-                    { platform: "ios", available: true },
+                    { platform: "ios", available: ios },
                     { platform: "android", available: androidInstalled },
                   ],
                   hubPort: 1234,
@@ -637,33 +640,34 @@ it.effect("lists Android devices without probing the host again once it reports 
       ),
     );
 
+    const listing = (...rest: string[]) => [...(ios ? ["simctl"] : []), ...rest];
     modes.splice(0);
 
     expect(yield* androidNames).toEqual([]);
-    expect(modes.splice(0)).toEqual(["probe"]);
+    expect(modes.splice(0)).toEqual(listing("probe"));
     expect(yield* androidNames).toEqual([]);
-    expect(modes.splice(0)).toEqual(["probe"]);
+    expect(modes.splice(0)).toEqual(listing("probe"));
 
     // The SDK appears after connecting, so the next listing still probes the host.
     androidInstalled = true;
     expect(yield* androidNames).toEqual(["Pixel_8"]);
-    expect(modes.splice(0)).toEqual(["probe", ""]);
+    expect(modes.splice(0)).toEqual(listing("probe", ""));
 
-    // Android is now known to be available, so listing only runs `emulator -list-avds`.
+    // Android is now known to be available, so listing never probes the host.
     expect(yield* androidNames).toEqual(["Pixel_8"]);
-    expect(modes.splice(0)).toEqual([""]);
+    expect(modes.splice(0)).toEqual(listing(""));
 
     androidInstalled = false;
     expect((yield* host.platformAvailability("android")).available).toBe(false);
     expect(modes.splice(0)).toEqual(["probe"]);
     expect(yield* androidNames).toEqual([]);
-    expect(modes.splice(0)).toEqual(["probe"]);
+    expect(modes.splice(0)).toEqual(listing("probe"));
 
     androidInstalled = true;
     yield* host.inspect;
     expect(modes.splice(0)).toEqual(["probe"]);
     expect(yield* androidNames).toEqual(["Pixel_8"]);
-    expect(modes.splice(0)).toEqual([""]);
+    expect(modes.splice(0)).toEqual(listing(""));
     yield* host.stop;
   }).pipe(Effect.scoped, Effect.provide(agentInstallation), Effect.provide(deviceRuntime)),
 );

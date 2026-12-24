@@ -332,18 +332,20 @@ const fixture = Effect.fn("fixture")(function* (
   const run = (command: string, args: ReadonlyArray<string>) =>
     command === "emulator"
       ? Effect.succeed({ code: 0, stdout: "Pixel_API_35\n", stderr: "" })
-      : command === "adb" && args.join(" ") === "devices"
-        ? Effect.sync(
-            () =>
-              connection.adbDevices ?? {
-                code: 0,
-                stdout: `List of devices attached\n${booted ? "emulator-5554\tdevice\n" : ""}`,
-                stderr: "",
-              },
-          )
-        : command === "adb" && args.includes("sys.boot_completed")
-          ? Effect.succeed({ code: 0, stdout: "1\n", stderr: "" })
-          : Ref.get(encoderResult);
+      : command === "xcrun"
+        ? Effect.succeed({ code: 0, stdout: '{"devices":{}}', stderr: "" })
+        : command === "adb" && args.join(" ") === "devices"
+          ? Effect.sync(
+              () =>
+                connection.adbDevices ?? {
+                  code: 0,
+                  stdout: `List of devices attached\n${booted ? "emulator-5554\tdevice\n" : ""}`,
+                  stderr: "",
+                },
+            )
+          : command === "adb" && args.includes("sys.boot_completed")
+            ? Effect.succeed({ code: 0, stdout: "1\n", stderr: "" })
+            : Ref.get(encoderResult);
   const hubDevices = makeDeviceHubOperations({
     hostId: LOCAL_DEVICE_HOST_ID,
     origin: "http://device.test",
@@ -2004,7 +2006,10 @@ it.effect.each([LOCAL_DEVICE_HOST_ID, "ssh-fixture"])(
   (hostId) =>
     Effect.gen(function* () {
       let enumeration = { code: 1, stdout: "private stdout", stderr: "private stderr" };
-      const run = () => Effect.sync(() => enumeration);
+      const run = (command: string) =>
+        Effect.sync(() =>
+          command === "xcrun" ? { code: 0, stdout: '{"devices":{}}', stderr: "" } : enumeration,
+        );
       const hubDevices = [
         { id: "iphone", name: "iPhone", platform: "ios", physical: false },
         { id: "phone", name: "Pixel", platform: "android", physical: true },

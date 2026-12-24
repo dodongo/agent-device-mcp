@@ -37,6 +37,7 @@ it.effect("list: recover emulator names and physical devices when hub discovery 
       ["adb -s emulator-5554 emu avd name", "\nOK\nKO stale\n Pixel_API_37 \n"],
       ["adb -s emulator-5556 emu avd name", "OK\n"],
       ["emulator -list-avds", "Pixel_API_37\nCold_AVD\n"],
+      ["xcrun simctl list devices --json", '{"devices":{}}'],
     ]);
     const avdWarning = "[android-utils] Failed to run `avdmanager list avd`:";
     const plistWarning =
@@ -83,6 +84,7 @@ it.effect("list: recover emulator names and physical devices when hub discovery 
     expect(listed.detail).toBe(`${avdWarning}\n${plistWarning}`);
     expect(listed.androidDiscoveryIncomplete).toBe(false);
     expect(calls).toEqual([
+      "xcrun simctl list devices --json",
       "adb devices -l",
       "adb -s emulator-5554 shell getprop",
       "adb -s emulator-5554 emu avd name",
@@ -93,6 +95,90 @@ it.effect("list: recover emulator names and physical devices when hub discovery 
     ]);
   }),
 );
+
+describe("list: simulators the hub hides until they boot", () => {
+  const hubSimulator = {
+    id: "booted-once",
+    name: "Hub name",
+    platform: "ios",
+    version: "iOS 27.0",
+    booted: true,
+    physical: false,
+  } as const;
+  const simctl = (udid: string, isAvailable = true) => ({
+    udid,
+    name: udid,
+    state: "Shutdown",
+    isAvailable,
+  });
+  const list = (reply: { code: number; stdout: string }, errors: { message: string }[] = []) =>
+    makeDeviceHubOperations({
+      hostId: LOCAL_DEVICE_HOST_ID,
+      origin: "http://device.test",
+      http: HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            Response.json({
+              simulators: errors.length > 0 ? [] : [hubSimulator],
+              emulators: [],
+              errors,
+            }),
+          ),
+        ),
+      ),
+      run: (command, args) =>
+        Effect.sync(() => {
+          expect([command, ...args].join(" ")).toBe("xcrun simctl list devices --json");
+          return { ...reply, stderr: "" };
+        }),
+      platformAvailable: (platform) => Effect.succeed(platform === "ios"),
+    }).list;
+  const prefix = "com.apple.CoreSimulator.SimRuntime.";
+  const stdout = JSON.stringify({
+    devices: {
+      [`${prefix}iOS-27-0`]: [simctl("booted-once"), simctl("fresh"), simctl("broken", false)],
+      [`${prefix}watchOS-27-0`]: [simctl("watch")],
+    },
+  });
+
+  it.effect("adds available iOS simulators and keeps the hub's entry for known ones", () =>
+    Effect.gen(function* () {
+      const listed = yield* list({ code: 0, stdout });
+      expect(listed.devices).toEqual([
+        hubSimulator,
+        {
+          id: "fresh",
+          name: "fresh",
+          platform: "ios",
+          version: "iOS 27.0",
+          booted: false,
+          physical: false,
+        },
+      ]);
+      expect(listed.detail).toBeUndefined();
+    }),
+  );
+
+  it.effect.each([
+    { code: 1, stdout: "" },
+    { code: 0, stdout: "{" },
+  ])("keeps the hub's simulators and reports an unusable simctl listing: %o", (reply) =>
+    Effect.gen(function* () {
+      const listed = yield* list(reply);
+      expect(listed.devices).toEqual([hubSimulator]);
+      expect(listed.detail).toContain("xcrun simctl list devices");
+    }),
+  );
+
+  it.effect("reports only the hub's error when the hub could not list simulators", () =>
+    Effect.gen(function* () {
+      const message = "[apple-utils] Failed to run `xcrun simctl list devices --json`:";
+      const listed = yield* list({ code: 1, stdout: "" }, [{ message }]);
+      expect(listed).toMatchObject({ devices: [], detail: message, incompletePlatforms: ["ios"] });
+    }),
+  );
+});
 
 const unreachable = (request: HttpClientRequest.HttpClientRequest) =>
   Effect.fail(

@@ -280,6 +280,50 @@ const appendAvds = (run: HubOptions["run"], devices: HostDevice[], details: stri
     return false;
   });
 
+const SimctlDevices = Schema.fromJsonString(
+  Schema.Struct({
+    devices: Schema.Record(
+      Schema.String,
+      Schema.Array(
+        Schema.Struct({
+          udid: Schema.String,
+          name: Schema.String,
+          state: Schema.String,
+          isAvailable: Schema.optional(Schema.Boolean),
+        }),
+      ),
+    ),
+  }),
+);
+
+const listSimulators = (run: HubOptions["run"]) =>
+  run("xcrun", ["simctl", "list", "devices", "--json"]).pipe(
+    Effect.flatMap(({ code, stdout }) =>
+      code === 0
+        ? Schema.decodeEffect(SimctlDevices)(stdout).pipe(Effect.option)
+        : Effect.succeedNone,
+    ),
+    Effect.map(
+      Option.map(({ devices }) =>
+        Object.entries(devices).flatMap(([runtime, simulators]) => {
+          const version = /\.SimRuntime\.iOS-(.+)$/.exec(runtime)?.[1];
+          return version === undefined
+            ? []
+            : simulators
+                .filter((simulator) => simulator.isAvailable === true)
+                .map((simulator): HostDevice => ({
+                  id: simulator.udid,
+                  name: simulator.name,
+                  platform: "ios",
+                  version: `iOS ${version.replaceAll("-", ".")}`,
+                  booted: simulator.state === "Booted",
+                  physical: false,
+                }));
+        }),
+      ),
+    ),
+  );
+
 const listingDiagnostics = (
   hubList: HubListing,
   androidAvailable: boolean,
@@ -299,14 +343,24 @@ const listingDiagnostics = (
 const makeList = (options: HubOptions, { fetchJson }: HubTransport) => {
   const { origin, run } = options;
   const list: DeviceOperations["list"] = Effect.gen(function* () {
-    const listed = yield* fetchJson(
-      HttpClientRequest.get(`${origin}/api/devices`),
-      HubDeviceList,
-    ).pipe(
-      Effect.mapError(
-        (cause) => new DeviceOperationError({ operation: "list", reason: "request_failed", cause }),
-      ),
-      Effect.timeoutOption(Duration.seconds(LIST_TIMEOUT_SECONDS)),
+    const iosAvailable = yield* options.platformAvailable("ios");
+    const [listed, simulators] = yield* Effect.all(
+      [
+        fetchJson(HttpClientRequest.get(`${origin}/api/devices`), HubDeviceList).pipe(
+          Effect.mapError(
+            (cause) =>
+              new DeviceOperationError({ operation: "list", reason: "request_failed", cause }),
+          ),
+          Effect.timeoutOption(Duration.seconds(LIST_TIMEOUT_SECONDS)),
+        ),
+        iosAvailable
+          ? listSimulators(run).pipe(
+              Effect.timeoutOption(Duration.seconds(LIST_TIMEOUT_SECONDS)),
+              Effect.map(Option.flatten),
+            )
+          : Effect.succeedNone,
+      ],
+      { concurrency: "unbounded" },
     );
     if (Option.isNone(listed)) {
       return {
@@ -323,6 +377,16 @@ const makeList = (options: HubOptions, { fetchJson }: HubTransport) => {
     const avdsAvailable =
       androidAvailable && (yield* options.avdsAvailable ?? Effect.succeed(true));
     const { details, ...incomplete } = listingDiagnostics(hubList, androidAvailable, avdsAvailable);
+    if (iosAvailable && incomplete.incompletePlatforms === undefined) {
+      if (Option.isNone(simulators)) {
+        details.push(
+          "Could not list never-booted simulators (xcrun simctl list devices). Discovered devices remain available.",
+        );
+      } else {
+        const known = new Set(devices.map((device) => device.id));
+        devices.push(...simulators.value.filter((simulator) => !known.has(simulator.id)));
+      }
+    }
     const adbIncomplete = yield* recoverAdbListing(
       run,
       hubList,
