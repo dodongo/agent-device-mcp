@@ -478,6 +478,28 @@ it.effect(
     }).pipe(Effect.provide(deviceLayer), Effect.scoped),
 );
 
+it.effect("device_open: without hostId, lists other hosts again only for an Android device", () =>
+  Effect.gen(function* () {
+    const local = mockHost("local", [device, pixel]);
+    const remote = mockHost("mini", []);
+    let remoteListings = 0;
+    Object.defineProperty(remote.inventory, "devices", {
+      get: () => {
+        remoteListings++;
+        return [pixel];
+      },
+    });
+    const { tools, service } = yield* mockDevices(local.host, remote.host);
+    yield* service.list;
+    remoteListings = 0;
+    expect((yield* tools.device_open({ deviceId: device.id })).device).toEqual(device);
+    expect(remoteListings).toBe(0);
+    const ambiguous = yield* Effect.flip(tools.device_open({ deviceId: pixel.id }));
+    expect(ambiguous.message).toContain("is on more than one host");
+    expect(remoteListings).toBe(1);
+  }).pipe(Effect.provide(deviceLayer), Effect.scoped),
+);
+
 it.effect("device_open: resolves neither a missing nor an ambiguous AVD and retries by serial", () =>
   Effect.gen(function* () {
     const local = mockHost("local", [pixel, { ...pixel, id: "emulator-5556" }]);
