@@ -14,7 +14,7 @@ import {
   type DevicePlatform,
 } from "./schemas.ts";
 
-const BOOT_TIMEOUT = Duration.minutes(3);
+const STREAM_ATTACH_TIMEOUT = Duration.minutes(3);
 const HUB_BOOT_REQUEST_TIMEOUT = Duration.minutes(4);
 const IOS_HUB_BOOT_REQUEST_TIMEOUT = Duration.seconds(130);
 const ANDROID_BOOT_COMPLETED_TIMEOUT = Duration.minutes(2);
@@ -152,7 +152,7 @@ const makeHubTransport = (options: HubOptions) => {
   // and is idempotent for a booted simulator.
   const attachIosStream = (udid: string, operation: string) =>
     postJson(`${vendorPrefix("ios")}/grid/api/start`, { udid }, operation).pipe(
-      Effect.flatMap((request) => hubJson(request, HubActionResult, "attach stream", BOOT_TIMEOUT)),
+      Effect.flatMap((request) => hubJson(request, HubActionResult, "attach stream", STREAM_ATTACH_TIMEOUT)),
     );
 
   return { httpClient, fetchJson, hubJson, postJson, attachIosStream };

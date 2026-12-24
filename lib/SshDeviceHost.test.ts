@@ -247,6 +247,7 @@ it.effect("preserves installed status after probes and cleans failed agent activ
       const remote = args.slice(args.indexOf("test.example") + 1);
       expect(remote.slice(0, 3)).toEqual(["exec", "sh", "-c"]);
       expect(remote[3]).toContain("echo t3-device-forwards-held;");
+      expect(remote[3]).toContain("done; kill $connection; kill $$");
       expect(remote[3]).toMatch(/kill \$PPID'$/);
     }
     expect(tunnelStdins).toHaveLength(tunnelArgs.length);

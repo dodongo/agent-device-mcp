@@ -1201,10 +1201,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
                 ),
               )
             : closing;
-          const resolved         
-                                            
-                                                   
-             = [];
+          const resolved                                                                                     = [];
           for (const session of ending) {
             const host = yield* resolveHost(session.hostId);
             const ready = yield* host.current;

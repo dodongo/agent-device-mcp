@@ -46,8 +46,8 @@ const TUNNEL_HEARTBEAT = Stream.tick("10 seconds").pipe(
   Stream.encodeText,
 );
 const HOLD_TUNNEL =
-  `trap n=0 USR1; n=0; echo ${FORWARDS_HELD}; exec 3<&0 >/dev/null 2>&1; ` +
-  "(while read -r _ <&3; do kill -USR1 $$; done; kill $$) & " +
+  `trap n=0 USR1; n=0; connection=$PPID; echo ${FORWARDS_HELD}; exec 3<&0 >/dev/null 2>&1; ` +
+  "(while read -r _ <&3; do kill -USR1 $$; done; kill $connection; kill $$) & " +
   "while [ $n -lt 6 ]; do sleep 10; n=$((n+1)); done; kill $!; kill $PPID";
 
 /** The host bootstrap failed on a host identified as Windows. */
