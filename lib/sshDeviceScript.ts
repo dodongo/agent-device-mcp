@@ -85,6 +85,7 @@ const stopHub = async hub => {
     while (running(hub.pid) && Date.now() < deadline) await sleep(50);
     if (!running(hub.pid)) return;
   }
+  throw Error('Device hub ' + hub.pid + ' is still running after SIGKILL.');
 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const healthy = async (port, route) => { try { return (await fetch('http://127.0.0.1:' + port + route, { signal: AbortSignal.timeout(2000) })).ok; } catch { return false; } };
@@ -198,11 +199,12 @@ async function install(name, version, entry) {
   };
   if (mode === 'stop' || mode === 'stop-agent') {
     const hub = read(hubFile);
-    if (mode === 'stop' && hub && hub.owner === owner) {
-      await stopHub(hub);
-      fs.rmSync(hubFile, { force: true });
-    }
-    stopAgent();
+    try {
+      if (mode === 'stop' && hub && hub.owner === owner) {
+        await stopHub(hub);
+        fs.rmSync(hubFile, { force: true });
+      }
+    } finally { stopAgent(); }
     return;
   }
   // A start without agent tools means the server holds no claims, so a daemon still here is

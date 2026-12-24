@@ -41,6 +41,14 @@ import { quoteRemoteArg, remoteDeviceEnvironment, remoteDeviceScript } from "./s
 
 const UNHEALTHY_PROBE_LIMIT = 3;
 const FORWARDS_HELD = "t3-device-forwards-held";
+const TUNNEL_HEARTBEAT = Stream.tick("10 seconds").pipe(
+  Stream.map(() => "\n"),
+  Stream.encodeText,
+);
+const HOLD_TUNNEL =
+  `trap n=0 USR1; n=0; echo ${FORWARDS_HELD}; exec 3<&0 >/dev/null 2>&1; ` +
+  "(while read -r _ <&3; do kill -USR1 $$; done; kill $$) & " +
+  "while [ $n -lt 6 ]; do sleep 10; n=$((n+1)); done; kill $!; kill $PPID";
 
 /** The host bootstrap failed on a host identified as Windows. */
 export class SshWindowsHostError extends Schema.TaggedError                     ()(
@@ -446,14 +454,12 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
               ? []
               : ["-L", `127.0.0.1:${daemonPort}:127.0.0.1:${remote.daemonPort}`]),
             config.target,
-            // The server holds the only write end of this stdin, so when it exits for any
-            // reason the remote `cat` sees EOF and ssh exits once its forwarded connections
-            // close, instead of being orphaned.
+            "exec",
             "sh",
             "-c",
-            quoteRemoteArg(`echo ${FORWARDS_HELD}; exec cat >/dev/null`),
+            quoteRemoteArg(HOLD_TUNNEL),
           ],
-          { stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+          { stdin: TUNNEL_HEARTBEAT, stdout: "pipe", stderr: "pipe" },
         ),
       )
       .pipe(
@@ -619,6 +625,7 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
             yield* Scope.close(active.retryScope, Exit.void);
             const reconnect = lock.withPermit(
               Effect.gen(function* () {
+                if (lifecycle !== connected) return;
                 const disconnected = yield* disconnect(connected);
                 const retry = Effect.gen(function* () {
                   yield* onStatus("starting", "Reconnecting to device host…");
@@ -628,10 +635,14 @@ export const make = Effect.fn("SshDeviceHost.make")(function* (
                     delay = Math.min(delay * 2, 30000)
                   ) {
                     yield* Effect.sleep(delay);
-                    const result = yield* lock
-                      .withPermit(connect(disconnected))
-                      .pipe(Effect.result);
-                    if (result._tag === "Success") return;
+                    const result = yield* lock.withPermit(
+                      Effect.suspend(() =>
+                        lifecycle === disconnected
+                          ? connect(disconnected).pipe(Effect.result)
+                          : Effect.succeed(null),
+                      ),
+                    );
+                    if (!result || result._tag === "Success" || lifecycle !== disconnected) return;
                     yield* onStatus("failed", result.failure.message);
                   }
                 });

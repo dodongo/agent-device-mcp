@@ -13,6 +13,7 @@ import {
   ensureAgentDeviceShim,
   pruneAgentDeviceLaunchers,
 } from "./AgentDeviceShim.ts";
+import { EventEmitter } from "node:events";
 import { existsSync, readFileSync } from "node:fs";
 import { createContext, SourceTextModule, SyntheticModule } from "node:vm";
 
@@ -20,11 +21,11 @@ const simulate = async ([file, ...args]: [string, ...string[]]) => {
   let stderr = "";
   let stdout: string | undefined;
   const context = createContext({
-    process: {
+    process: Object.assign(new EventEmitter(), {
       argv: ["node", file, ...args],
       env: {},
       exit: () => { throw new Error(stderr); },
-    },
+    }),
     console: { error: (message: string) => { stderr = message; } },
     URL,
   });
@@ -34,7 +35,7 @@ const simulate = async ([file, ...args]: [string, ...string[]]) => {
       "node:child_process": {
         spawn: (_node: string, [, ...command]: string[]) => {
           stdout = JSON.stringify(command);
-          return { on: () => undefined };
+          return Object.assign(new EventEmitter(), { exitCode: null, signalCode: null });
         },
       },
       "node:fs": { existsSync, readFileSync: () => "{}" },
