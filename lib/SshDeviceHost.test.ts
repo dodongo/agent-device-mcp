@@ -5,11 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
+import type * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 import { layerTest, simulatedNetwork } from "./DeviceEnvironment.test-support.ts";
@@ -61,7 +63,7 @@ it.effect("preserves installed status after probes and cleans failed agent activ
 
     const owners: string[] = [];
     const tunnelArgs: string[][] = [];
-    const tunnelStdins: unknown[] = [];
+    const tunnelStdins: ChildProcess.CommandOptions["stdin"][] = [];
     const commandArgs: string[][] = [];
     let forwards = 0;
     let uploads = 0;
@@ -242,13 +244,17 @@ it.effect("preserves installed status after probes and cleans failed agent activ
       }
       // The tunnel lives only as long as the server holds the write end of its stdin.
       expect(args).not.toContain("-N");
-      expect(args.slice(args.indexOf("test.example") + 1)).toEqual([
-        "sh",
-        "-c",
-        "'echo t3-device-forwards-held; exec cat >/dev/null'",
-      ]);
+      const remote = args.slice(args.indexOf("test.example") + 1);
+      expect(remote.slice(0, 3)).toEqual(["exec", "sh", "-c"]);
+      expect(remote[3]).toContain("echo t3-device-forwards-held;");
+      expect(remote[3]).toMatch(/kill \$PPID'$/);
     }
-    expect(tunnelStdins).toEqual(tunnelArgs.map(() => "pipe"));
+    expect(tunnelStdins).toHaveLength(tunnelArgs.length);
+    for (const stdin of tunnelStdins) {
+      if (!Stream.isStream(stdin)) return yield* Effect.die("Missing heartbeat");
+      const beat = yield* stdin.pipe(Stream.decodeText(), Stream.runHead);
+      expect(Option.getOrNull(beat)).toBe("\n");
+    }
     expect(commandArgs.length).toBeGreaterThan(0);
     for (const args of commandArgs) {
       for (const option of multiplexingOff) expect(args).not.toContain(option);
@@ -1255,21 +1261,27 @@ it.effect("lifecycle: an explicit repair cancels a retry already waiting for the
   ),
 );
 
-it.effect("lifecycle: a reconnect notification can stop its own run", () =>
+it.effect.each(["starting", "failed"] as const)(
+  "lifecycle: a %s reconnect notification can stop its own run",
+  (phase) =>
   Effect.gen(function* () {
     const stopped = yield* Deferred.make<void>();
     let stop = Effect.void;
-    const { host, modes, forwards } = yield* lifecycleHost((_status, detail) =>
-      detail === "Reconnecting to device host…"
+    const { host, modes, forwards, failStarts } = yield* lifecycleHost((status, detail) =>
+      (phase === "failed" ? status === "failed" : detail === "Reconnecting to device host…")
         ? stop.pipe(Effect.andThen(Deferred.succeed(stopped, undefined)), Effect.asVoid)
         : Effect.void,
     );
     stop = host.stop;
     yield* host.ensureReady(() => Effect.void);
+    failStarts(phase === "failed");
     yield* Deferred.succeed(forwards[0]!, undefined);
+    if (phase === "failed") yield* TestClock.adjust("1 second");
     yield* Deferred.await(stopped);
     yield* TestClock.adjust("2 seconds");
-    expect(modes).toEqual(["probe", "start", "stop"]);
+    expect(modes).toEqual(
+      phase === "failed" ? ["probe", "start", "start", "stop"] : ["probe", "start", "stop"],
+    );
     expect(yield* host.current).toBeNull();
   }).pipe(
     Effect.scoped,

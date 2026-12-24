@@ -356,7 +356,7 @@ if (state) {
 );
 
 
-it.effect("stop kills a hub that ignores SIGTERM", () =>
+it.effect.each([false, true])("stop handles a hub that ignores SIGTERM (survives SIGKILL=%s)", (stuck) =>
   Effect.gen(function* () {
     if ((yield* HostProcess.Platform) === "win32") return;
     yield* Effect.promise(async () => {
@@ -375,10 +375,29 @@ it.effect("stop kills a hub that ignores SIGTERM", () =>
         await NodeFSP.writeFile(NodePath.join(state, "hub.json"), JSON.stringify({
           owner: "owner", entryPath: entry, port: 12345, pid: hub.pid,
         }));
-        await exec(process.execPath, ["-e", remoteDeviceScript("owner", "stop", AGENT_DEVICE_VERSION)], {
-          env: { HOME: home, PATH: "/usr/bin:/bin" },
+        const preload = NodePath.join(home, "unkillable.cjs");
+        const agent = NodePath.join(home, "agent.mjs");
+        const marker = NodePath.join(home, "agent-stopped");
+        await NodeFSP.writeFile(preload, `
+const kill = process.kill.bind(process);
+process.kill = (pid, signal) => signal === "SIGKILL" ? true : kill(pid, signal);
+`);
+        await NodeFSP.writeFile(agent, `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, "");`);
+        await NodeFSP.writeFile(NodePath.join(state, "agent.json"), JSON.stringify({ entryPath: agent }));
+        const stop = exec(process.execPath, ["-e", remoteDeviceScript("owner", "stop", AGENT_DEVICE_VERSION)], {
+          env: { HOME: home, PATH: "/usr/bin:/bin", ...(stuck ? { NODE_OPTIONS: `--require "${preload}"` } : {}) },
         });
-        expect(hub.signalCode).toBe("SIGKILL");
+        const record = NodePath.join(state, "hub.json");
+        if (stuck) {
+          await expect(stop).rejects.toThrow("is still running after SIGKILL");
+          expect(JSON.parse(await NodeFSP.readFile(record, "utf8")).pid).toBe(hub.pid);
+          expect(hub.signalCode).toBeNull();
+        } else {
+          await stop;
+          expect(hub.signalCode).toBe("SIGKILL");
+          await expect(NodeFSP.access(record)).rejects.toMatchObject({ code: "ENOENT" });
+        }
+        await expect(NodeFSP.access(marker)).resolves.toBeUndefined();
       } finally {
         hub.kill("SIGKILL");
         await NodeFSP.rm(home, { recursive: true, force: true });

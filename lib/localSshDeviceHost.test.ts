@@ -133,3 +133,15 @@ it.effect("isLocalSshDeviceHost: times out slow DNS but fails unscripted lookups
     Effect.provide(deviceRuntime),
   ),
 );
+
+it.effect("rechecks interfaces when an address comes and goes", () => {
+  const addresses = ["127.0.0.1"];
+  return Effect.gen(function* () {
+    const target = host("mac-mini");
+    expect(yield* isLocalSshDeviceHost(target)).toBe(false);
+    addresses.push("192.0.2.42");
+    expect(yield* isLocalSshDeviceHost(target)).toBe(true);
+    addresses.pop();
+    expect(yield* remoteSshDeviceHosts([target])).toEqual([target]);
+  }).pipe(Effect.provide(mockSshResolution({ ...config, local: addresses })), Effect.provide(deviceRuntime));
+});

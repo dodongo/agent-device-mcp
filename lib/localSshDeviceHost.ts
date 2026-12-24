@@ -21,10 +21,10 @@ const normalizeIpAddress = (address: string) => {
   return [high >> 8, high & 0xff, low >> 8, low & 0xff].join(".");
 };
 
-export const LocalDeviceHostAddresses = Context.Reference<ReadonlySet<string>>(
+export const LocalDeviceHostAddresses = Context.Reference<() => ReadonlySet<string>>(
   "LocalDeviceHostAddresses",
   {
-    defaultValue: () =>
+    defaultValue: () => () =>
       new Set(
         Object.values(NodeOS.networkInterfaces()).flatMap(
           (entries) => entries?.map((entry) => normalizeIpAddress(entry.address)) ?? [],
@@ -72,7 +72,7 @@ export const isLocalSshDeviceHost = Effect.fn("isLocalSshDeviceHost")(function* 
         Effect.timeout("2 seconds"),
         Effect.orElseSucceed(() => [] as string[]),
       );
-  const localAddresses = yield* LocalDeviceHostAddresses;
+  const localAddresses = (yield* LocalDeviceHostAddresses)();
   return (
     addresses.length > 0 &&
     addresses

@@ -42,7 +42,7 @@ export const mockDeviceRuntime = ({
     NodeFileSystem.layer,
     platform === "win32" ? NodePath.layerWin32 : NodePath.layerPosix,
     NodeCrypto.layerDigest,
-    Layer.sync(LocalDeviceHostAddresses, () => new Set(["127.0.0.1", "::1"])),
+    Layer.succeed(LocalDeviceHostAddresses, () => new Set(["127.0.0.1", "::1"])),
     Layer.succeed(HostnameLookup, (host) =>
       Effect.die(new Error(`Unscripted hostname lookup: ${host}`)),
     ),

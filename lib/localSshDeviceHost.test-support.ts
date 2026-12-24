@@ -35,7 +35,7 @@ export const mockSshResolution = ({
         )
           throw new Error("Invalid IP addresses");
       }
-      return new Set(local);
+      return () => new Set(local);
     }),
     Layer.succeed(HostnameLookup, (hostname) => {
       const value = Object.hasOwn(dns, hostname) ? dns[hostname] : undefined;
