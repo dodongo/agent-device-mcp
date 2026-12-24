@@ -912,7 +912,7 @@ it.effect.each([
         }),
         Effect.provide(deviceRuntime),
       );
-    expect(result.EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS).toBe(expected);
+    expect(result.EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS).toBe(["-gpu host", expected].filter(Boolean).join(" "));
   }),
 );
 
