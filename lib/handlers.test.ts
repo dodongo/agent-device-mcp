@@ -412,7 +412,8 @@ it.effect("device_open: drops an old AVD alias when its serial is opened for ano
     local.inventory.devices = [{ ...pixel, name: "Other_AVD" }];
     expect((yield* tools.device_list({})).open).toEqual([]);
     expect(launchers.size).toBe(0);
-    yield* tools.device_close({ deviceId: pixel.name, shutdown: true });
+    const error = yield* Effect.flip(tools.device_close({ deviceId: pixel.name, shutdown: true }));
+    expect(error.message).toContain("no shutdown was attempted");
     expect(local.events).not.toContain(`shutdown:${pixel.id}`);
     yield* tools.device_open({ deviceId: pixel.id });
     expect((yield* Effect.flip(tools.device_screenshot({ deviceId: pixel.name })))._tag).toBe(
