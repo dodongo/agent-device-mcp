@@ -483,7 +483,7 @@ it.effect(
     }).pipe(Effect.provide(deviceLayer), Effect.scoped),
 );
 
-it.effect("device_open: without hostId, lists other hosts again only for an Android device", () =>
+it.effect("device_open: skips discovery for known host labels and iOS IDs but checks unscoped Android IDs", () =>
   Effect.gen(function* () {
     const local = mockHost("local", [device, pixel]);
     const remote = mockHost("mini", []);
@@ -491,6 +491,9 @@ it.effect("device_open: without hostId, lists other hosts again only for an Andr
     yield* service.list;
     remote.inventory.devices = [pixel];
     remote.inventory.listings = 0;
+    const scoped = yield* tools.device_open({ deviceId: pixel.id, hostId: "THIS MACHINE" });
+    expect(scoped.device).toEqual(pixel);
+    expect(remote.inventory.listings).toBe(0);
     expect((yield* tools.device_open({ deviceId: device.id })).device).toEqual(device);
     expect(remote.inventory.listings).toBe(0);
     const ambiguous = yield* Effect.flip(tools.device_open({ deviceId: pixel.id }));

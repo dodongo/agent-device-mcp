@@ -257,12 +257,15 @@ const handle = {
     const callerThreadId = yield* caller.requireDeviceAccess;
     const devices = yield* DeviceService.DeviceService;
     const known = yield* devices.state;
+    const knownHostId = yield* resolveHostId(known.hosts, input.hostId).pipe(
+      Effect.orElseSucceed(() => undefined),
+    );
     // open checks the device itself; list only to find it, as listing waits on every host.
     // Simulator ids are unique across hosts, but another host can have an AVD of the same name.
     const listed = known.devices.some(
       (device) =>
         device.id === input.deviceId &&
-        (input.hostId === undefined ? device.platform === "ios" : device.hostId === input.hostId),
+        (input.hostId === undefined ? device.platform === "ios" : device.hostId === knownHostId),
     );
     const state = listed ? known : yield* devices.list;
     if (state.hostStatus === "disabled") {
